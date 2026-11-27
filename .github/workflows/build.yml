@@ -14,7 +14,7 @@ jobs:
       - run: |
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
-          arduino-cli lib install "NimBLE-Arduino@1.4.3"
+          arduino-cli lib install "NimBLE-Arduino@2.3.8"
           arduino-cli lib install --no-overwrite "HijelHID_BLEMouse"
           arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,FlashMode=qio,PartitionScheme=app3M_fat9M_16MB,CDCOnBoot=default" --export-binaries firmware/eye_mouse
           cp firmware/eye_mouse/build/esp32.esp32.esp32s3/eye_mouse.ino.merged.bin web/firmware.bin
