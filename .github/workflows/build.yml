@@ -3,6 +3,8 @@ on:
   push: { branches: [main] }
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
+env:
+  ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -10,9 +12,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: arduino/setup-arduino-cli@v2
       - run: |
-          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-          arduino-cli core install esp32:esp32 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-          arduino-cli lib install "HijelHID_BLEMouse"
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli lib install "NimBLE-Arduino@1.4.3"
+          arduino-cli lib install --no-overwrite "HijelHID_BLEMouse"
           arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,FlashMode=qio,PartitionScheme=app3M_fat9M_16MB,CDCOnBoot=default" --export-binaries firmware/eye_mouse
           cp firmware/eye_mouse/build/esp32.esp32.esp32s3/eye_mouse.ino.merged.bin web/firmware.bin
       - uses: actions/configure-pages@v5
