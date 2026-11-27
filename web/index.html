@@ -1,0 +1,86 @@
+<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Knowura Eye</title>
+<script type=module src="https://unpkg.com/esp-web-tools@10.0.1/dist/web/install-button.js?module"></script>
+<style>
+@font-face{font-family:'Geist Pixel';src:url(geist-pixel-latin.woff2) format('woff2')}
+:root{--ink:#000;--cy:#22e5ff;--bl:#2f6bff;--bd:#1536a8;--tx:#eaf1fc;--mu:#8da2c8}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(900px 500px at 70% -10%,#12306b,#05070f);color:var(--tx);font:14px 'Geist Pixel',ui-monospace,monospace;min-height:100vh;padding:20px}
+h1{font-size:26px;letter-spacing:3px;margin:0 0 14px}h1 b{color:var(--cy)}
+.wrap{max-width:980px;margin:0 auto 16px;display:grid;gap:16px;grid-template-columns:1.2fr 1fr}
+@media(max-width:800px){.wrap{grid-template-columns:1fr}}
+.p{background:rgba(18,34,68,.55);backdrop-filter:blur(8px);border:3px solid var(--ink);box-shadow:5px 5px 0 var(--ink);border-radius:14px;padding:14px}
+.e{color:var(--cy);font-size:11px;letter-spacing:2px;text-transform:uppercase;margin:0 0 10px}
+.h{color:var(--mu);font-size:12px;margin:8px 0 0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;max-width:980px;margin:0 auto 16px}
+.c{border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);background:#0b1430;padding:4px 10px;border-radius:8px;font-size:11px;letter-spacing:1px}
+.c.on{background:var(--cy);color:#001418}
+canvas#cv{width:100%;aspect-ratio:4/3;background:#000;border:3px solid var(--ink);border-radius:10px;image-rendering:pixelated;display:block}
+button{font:inherit;letter-spacing:2px;text-transform:uppercase;color:#fff;background:linear-gradient(135deg,var(--bd),var(--bl));border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);border-radius:10px;padding:10px 14px;cursor:pointer}
+button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
+button.t{background:#0b1430}button.t.on{background:var(--cy);color:#001418}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+label{display:block;margin:12px 0 2px;color:var(--mu);font-size:12px;text-transform:uppercase;letter-spacing:1px}label span{float:right;color:var(--cy)}
+input[type=range]{width:100%;accent-color:var(--cy)}
+#ov{display:none;position:fixed;inset:0;background:#05070f;z-index:9;cursor:none}
+#dot{position:absolute;width:16px;height:16px;margin:-8px;border-radius:50%;background:var(--cy);border:3px solid #000;box-shadow:0 0 18px var(--cy);transition:left .5s ease,top .5s ease}
+#ring{position:absolute;width:72px;height:72px;margin:-36px;border-radius:50%;border:3px solid var(--cy);opacity:.8;transition:left .5s ease,top .5s ease,transform .15s}
+#msg{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);text-align:center;color:var(--mu);letter-spacing:2px;line-height:2;font-size:12px}
+</style></head><body>
+<h1>KNOWURA <b>EYE</b></h1>
+<div class=chips><div class=c id=cs>SERIAL OFF</div><div class=c id=cb>BLE</div><div class=c id=cp>PUPIL</div><div class=c id=cc>CAL</div><div class=c id=cf>FPS</div></div>
+<div class=wrap>
+<div class=p><p class=e>1 · Flash</p>
+<esp-web-install-button manifest="manifest.json"><button slot=activate>Flash firmware</button></esp-web-install-button>
+<p class=h>Plug the UART USB-C port in. Chrome, Edge or Brave only. Close Arduino Serial Monitor first.</p></div>
+<div class=p><p class=e>2 · Connect</p><button id=bc>Connect board</button><p class=h>Pick the same port again after flashing.</p></div>
+</div>
+<div class=wrap>
+<div class=p><p class=e>Camera</p><canvas id=cv width=160 height=120></canvas></div>
+<div class=p><p class=e>Controls</p>
+<div class=row><button onclick=cal()>Calibrate</button><button class=t onclick="send('cal=sync')">Sync cursor</button></div>
+<div class=row><button class=t id=tmo onclick="tg('mo')">Mouse</button><button class=t id=tck onclick="tg('ck')">Blink click</button></div>
+<div id=sl></div></div></div>
+<div id=ov><div id=ring></div><div id=dot></div><div id=msg></div></div>
+<script>
+const $=i=>document.getElementById(i),g=$('cv').getContext('2d');
+let wr=null,buf=new Uint8Array(0),S=null,first=1,tm;
+const T={mo:1,ck:1},PT=[[50,50],[5,5],[95,5],[95,95],[5,95],[50,5],[95,50],[50,95],[5,50],[27,27],[73,27],[73,73],[27,73]];
+const send=s=>wr&&wr.write(new TextEncoder().encode(s+'\n')).catch(()=>{});
+const SL=[['thr','Pupil threshold',0,255,1],['sens','Sensitivity',.05,1,.05],['sm','Smoothing',.05,.9,.05],['ms','Max step px',5,80,1]];
+SL.forEach(([k,n,a,b,s])=>{$('sl').insertAdjacentHTML('beforeend',`<label>${n}<span id=v${k}></span></label><input type=range id=r${k} min=${a} max=${b} step=${s}>`);
+const r=$('r'+k);r.oninput=()=>$('v'+k).textContent=r.value;r.onchange=()=>{send(`${k}=${r.value}`);send('save')}});
+function tg(k){T[k]^=1;send(`${k}=${T[k]}`);send('save')}
+async function cal(){send(`sw=${screen.width}`);send(`sh=${screen.height}`);try{await document.documentElement.requestFullscreen()}catch(e){}send('cal=start')}
+$('bc').onclick=async()=>{
+if(!navigator.serial)return alert('Use Chrome, Edge or Brave (Web Serial).');
+const port=await navigator.serial.requestPort();await port.open({baudRate:921600});
+await port.setSignals({dataTerminalReady:false,requestToSend:false});
+wr=port.writable.getWriter();$('cs').className='c on';$('cs').textContent='SERIAL ON';
+send(`sw=${screen.width}`);send(`sh=${screen.height}`);
+const rd=port.readable.getReader();
+try{for(;;){const{value,done}=await rd.read();if(done)break;feed(value)}}catch(e){}
+$('cs').className='c';$('cs').textContent='SERIAL OFF';wr=null};
+function feed(v){
+const n=new Uint8Array(buf.length+v.length);n.set(buf);n.set(v,buf.length);buf=n;
+for(;;){let i=0;while(i+1<buf.length&&!(buf[i]==0xAA&&buf[i+1]==0x55))i++;
+if(i)buf=buf.slice(i);if(buf.length<5)return;
+const t=buf[2],l=buf[3]|buf[4]<<8;if(buf.length<5+l)return;
+const p=buf.slice(5,5+l);buf=buf.slice(5+l);
+if(t==1)state(new TextDecoder().decode(p).split(',').map(Number));
+else if(t==2)createImageBitmap(new Blob([p],{type:'image/jpeg'})).then(b=>{g.drawImage(b,0,0,160,120);cross()}).catch(()=>{})}}
+function cross(){if(S&&S.f){g.strokeStyle='#22e5ff';g.lineWidth=1.5;g.beginPath();g.moveTo(S.x-8,S.y);g.lineTo(S.x+8,S.y);g.moveTo(S.x,S.y-8);g.lineTo(S.x,S.y+8);g.stroke()}}
+function state(a){
+const[x,y,f,i,act,cl,err,p,ble,fps,thr,sens,sm,ms,mo,ck]=a;S={x,y,f};
+$('cb').className='c'+(ble?' on':'');$('cb').textContent=ble?'BLE PAIRED':'BLE WAITING';
+$('cp').className='c'+(f?' on':'');$('cp').textContent=f?'PUPIL FOUND':'PUPIL LOST';
+$('cc').className='c'+(cl?' on':'');$('cc').textContent=cl?'CALIBRATED ±'+err+'PX':'NOT CALIBRATED';
+$('cf').textContent='FPS '+fps;
+T.mo=mo;T.ck=ck;$('tmo').className='t '+(mo?'on':'');$('tck').className='t '+(ck?'on':'');
+if(first){first=0;Object.entries({thr,sens,sm,ms}).forEach(([k,v])=>{$('r'+k).value=v;$('v'+k).textContent=v})}
+const o=$('ov');
+if(act){o.style.display='block';const d=PT[i];for(const e of['dot','ring']){$(e).style.left=d[0]+'%';$(e).style.top=d[1]+'%'}
+$('ring').style.transform=`scale(${1-p/100*.7})`;
+$('msg').innerHTML='POINT '+(i+1)+' / '+PT.length+'<br>'+(f?'FOLLOW THE BALL':'NO PUPIL — CHECK CAMERA')+'<br>ESC TO CANCEL'}
+else if(o.style.display=='block'){o.style.display='none';if(document.fullscreenElement)document.exitFullscreen()}}
+document.onfullscreenchange=()=>{if(!document.fullscreenElement&&$('ov').style.display=='block'){send('cal=stop');$('ov').style.display='none'}};
+</script></body></html>
